@@ -2,7 +2,7 @@
 {
 const P=self.PG,{esc,L}=P,ua=navigator.userAgent,IOS=/iPhone|iPad|iPod/.test(ua)||(/Mac/.test(ua)&&navigator.maxTouchPoints>1),AND=/Android/.test(ua),INAPP=/FBAN|FBAV|Instagram|Line\/|WhatsApp|Snapchat|; wv\)/.test(ua);
 const standalone=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
-let ask=null;const url=k=>'https://is.gd/pointsguide#'+k;
+let ask=null;const url=k=>'https://star-point-guide.github.io/#'+k;
 addEventListener('beforeinstallprompt',e=>{e.preventDefault();ask=e;if(/^#(app|android|iphone)$/.test(location.hash))P.views[location.hash.slice(1)]()});
 addEventListener('appinstalled',()=>{ask=null;P.toast(L('تم تثبيت التطبيق','App installed'));const b=document.querySelector('#getapp');if(b)b.remove()});
 const steps=a=>`<ol class="steps">${a.map(x=>`<li>${x}</li>`).join('')}</ol>`;

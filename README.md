@@ -1,3 +1,3 @@
 # Points Guide AI
 
-https://is.gd/pointsguide
+https://star-point-guide.github.io/
