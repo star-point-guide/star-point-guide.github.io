@@ -91,14 +91,52 @@ function search(q,limit=60){
 const ptsH=r=>r.st==='in'?`<div class="pts">${fmt(r.t)}<span>نقطة</span></div>`:`<div class="pts z">0<span>${r.st==='out'?'خرج':'خارج القائمة'}</span></div>`;
 const imgUrl=r=>'https://www.google.com/search?udm=2&q='+encodeURIComponent((r.n.toUpperCase().includes(r.b.toUpperCase().split(' ')[0])?'':r.b+' ')+r.n);
 const imgA=r=>`<a class="ic" target="_blank" rel="noopener" href="${esc(imgUrl(r))}" aria-label="صور المنتج في Google" title="${L('صور المنتج في Google','Product images on Google')}">${IMG}</a>`;
-const rowH=(r,sub)=>`<li class="it"><a class="row" href="#p-${esc(r.c)}"><span><span class="n">${esc(r.n)}</span><small>${sub||`${esc(r.b)} · ${esc(r.x.type)} · ${esc(r.c)}`}</small></span>${ptsH(r)}</a>${imgA(r)}</li>`;
+const rowH=(r,sub)=>`<li class="it"><a class="row" href="#p-${esc(r.c)}"><span><span class="n">${esc(r.n)}</span><small>${sub||`${esc(r.b)} · ${esc(r.x.type)} · ${esc(r.c)}`}</small>${goalLine(r)}</span>${ptsH(r)}</a>${imgA(r)}</li>`;
 const listH=a=>`<ul class="list">${a.map(r=>rowH(r)).join('')}</ul>`;
+const unit=k=>k==='q'?L('قطعة','pcs'):L('ريال','SAR');
+const day=s=>{const m=String(s).match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})$/);return m?+(m[3]+m[2].padStart(2,'0')+m[1].padStart(2,'0')):0};
+const INNER=r=>PACK.inner&&PACK.inner.tiers.length&&PACK.inner.items.includes(r.c);
+/* كل ما يخص الصنف في الفرع المختار: مسابقة، بريميوم، Inner Beauty، Star List */
+function goalsOf(r){
+  const i=site(),g=[],k=contestOf(r.flag),bs=[r.b,...String(r.flag||'').split(/[&,()]/)].map(x=>x.toUpperCase().trim()).filter(Boolean),br=PACK.prem.find(p=>p[0][0]==='@'&&bs.includes(p[0].slice(1))),pr=PACK.prem.find(p=>p[0]===r.c),s=PACK.sites[i];
+  if(r.flag&&(k||!INNER(r)&&!br))g.push({k:'con',n:k?k.f:r.flag,v:k&&i>=0&&k.v[i]||0,u:k&&k.k,c:k});
+  if(pr&&(i<0||pr[4][i]))g.push({k:'prem',n:pr[1],v:i>=0&&pr[4][i]||0,u:pr[3]});
+  if(br&&(i<0||br[4][i]))g.push({k:'prem',brand:!k&&r.flag||br[1],v:i>=0&&br[4][i]||0,u:br[3]});
+  if(INNER(r))g.push({k:'inner'});
+  if(r.star)g.push({k:'star',v:s?s[3]:0,u:'v',x:s?s[4]:0});
+  return g}
+const GN={con:()=>L('مسابقة','Contest'),prem:()=>L('بريميوم','Premium'),inner:()=>'Inner Beauty',star:()=>'Star List'};
+const bn=t=>`<bdi data-raw>${esc(t)}</bdi>`;
+const goalLine=r=>{if(!PACK.sites.length||r.st!=='in')return'';const a=goalsOf(r).filter(x=>x.k!=='star');if(!a.length)return'';return`<small class="goal">${a.map(x=>`<b>${GN[x.k]()}</b>${x.k==='con'?' '+bn(x.n):x.brand?' '+bn(x.brand):''}${x.v?`: ${L('هدف فرعك','branch target')} ${fmt(x.v)} ${unit(x.u)}`:''}`).join('<br>')}</small>`};
+function goalsH(r){if(!PACK.sites.length)return'';const i=site(),s=PACK.sites[i],g=goalsOf(r),none=L('لا يوجد هدف لفرعك في الملف','No target for your branch in the file');
+  const card=(t,n,v,rows)=>`<li><div class="gh"><span class="tag b2">${t}</span>${n?`<b>${bn(n)}</b>`:''}</div>${v?`<div class="gv">${v}</div>`:''}${rows.filter(Boolean).map(x=>`<p class="mut">${x}</p>`).join('')}</li>`;
+  const out=g.map(x=>{const t=GN[x.k](),val=x.v?`${fmt(x.v)} ${unit(x.u)}`:'';
+    if(x.k==='con'){const c=x.c,bad=c&&day(c.e)&&day(c.s)&&day(c.e)<day(c.s),now=+new Date().toLocaleDateString('en-CA').replace(/-/g,''),st=!c||bad||!day(c.e)?'':now>day(c.e)?L('انتهت','Ended'):now<day(c.s)?L('لم تبدأ بعد','Not started yet'):L('سارية الآن','Running now');
+      return card(t,x.n,val,[!val&&s?none:'',c&&c.full?`${L('المكافأة: ','Reward: ')}<span data-raw>${esc(pc(c.basic))}</span> ${L('أساسية، ومع المسابقة','basic, with the contest')} <span data-raw>${esc(pc(c.full))}</span>`:'',c&&c.e?`${L('من','From')} <bdi>${esc(c.s)}</bdi> ${L('إلى','to')} <bdi>${esc(c.e)}</bdi>${st?' · '+st:''}`:'',bad?`<span class="warn">${L('تاريخ الانتهاء في ملف الإكسل قبل تاريخ البدء، فتأكد منه.','The end date in the Excel file is before the start date. Please check it.')}</span>`:'',val&&L('الهدف لكل أصناف المسابقة معاً، وليس لهذا الصنف وحده.','The target covers all contest products together, not this product alone.')])}
+    if(x.k==='prem')return card(t,x.brand||'',val,[x.brand?L('الهدف لكل أصناف هذا البراند معاً.','The target covers all products of this brand together.'):L('هدف لهذا الصنف وحده.','Target for this product alone.')]);
+    if(x.k==='inner')return card(L('مسابقة','Contest'),'Inner Beauty','',PACK.inner.tiers.map(q=>`${L('عند تحقيق','On reaching')} ${fmt(q[0])}: <bdi data-raw>${esc(q[1])}</bdi>`));
+    return card(t,'',val,[!val&&s?none:'',x.x?`${L('حافز الفرع عند تحقيقه: ','Branch incentive: ')}${fmt(x.x)} ${unit('v')}`:'',val&&L('الهدف لكل أصناف Star List في الفرع معاً.','The target covers all Star List products in the branch together.')])});
+  return`<section class="goals" id="goals"><h2>${s?L('هدف فرعك لهذا الصنف','Your branch target for this product'):L('هدف الفرع لهذا الصنف','Branch target for this product')}</h2><div data-pick></div>${!g.length?`<div class="note">${L('ليس على هذا الصنف مسابقة ولا بريميوم ولا هدف Star List في هذه القائمة.','This product has no contest, premium or Star List target in this list.')}</div>`:!s?`<p class="mut">${L('على هذا الصنف: ','This product is in: ')}${g.map(x=>GN[x.k]()+(x.k==='con'?' '+bn(x.n):'')).join('، ')}. ${L('اختر فرعك لعرض الهدف.','Choose your branch to see the target.')}</p>`:`<ul class="gl">${out.join('')}</ul>`}</section>`}
+/* قائمة منسدلة للفروع مع بحث بالرمز أو الاسم */
+const digits=t=>String(t).replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d));
+const nm=t=>digits(t).toLowerCase().replace(/[^a-z0-9\u0621-\u064a]+/g,' ').trim();
+function findSites(q){const t=nm(q),w=t.split(' ').filter(Boolean),j=t.replace(/ /g,'');if(!t)return PACK.sites;return PACK.sites.map(x=>{const n=nm(x[1]),c=String(x[0]);const s=c===j?4:c.startsWith(j)?3:n.startsWith(t)?2.5:w.every(y=>(' '+n).includes(' '+y))?2:w.every(y=>(c+' '+n).includes(y))||n.replace(/ /g,'').includes(j)?1:0;return[s,x]}).filter(x=>x[0]).sort((a,b)=>b[0]-a[0]).map(x=>x[1])}
+function pickSite(host,done){if(!host||!PACK.sites.length)return;const cur=()=>PACK.sites[site()],lab=x=>x?`${x[0]} — ${x[1]}`:'';let hit=[],at=-1;
+  host.innerHTML=`<div class="pick"><label class="mut" for="pk">${L('الفرع','Branch')}</label><div class="pkf"><input id="pk" type="text" role="combobox" aria-expanded="false" aria-controls="pkl" aria-autocomplete="list" autocomplete="off" spellcheck="false" placeholder="${L('ابحث برمز الفرع أو اسمه','Search by branch code or name')}"><button type="button" class="pkx" aria-label="${L('إلغاء اختيار الفرع','Clear branch')}">×</button></div><ul id="pkl" role="listbox" aria-label="${L('الفروع','Branches')}" hidden></ul></div>`;
+  const q=$('#pk',host),l=$('#pkl',host),x=$('.pkx',host);const rest=()=>{q.value=lab(cur());x.hidden=!cur()};rest();
+  const shut=()=>{l.hidden=true;q.setAttribute('aria-expanded','false');q.removeAttribute('aria-activedescendant');at=-1};
+  const mark=()=>{[...l.children].forEach((e,i)=>e.classList.toggle('on',i===at));const e=l.children[at];if(e&&at>=0){q.setAttribute('aria-activedescendant',e.id);e.scrollIntoView({block:'nearest'})}else q.removeAttribute('aria-activedescendant')};
+  const open=t=>{hit=findSites(t);const c=cur();l.innerHTML=hit.length?hit.map((s,i)=>`<li id="pk${i}" role="option" data-i="${i}" aria-selected="${s===c}"><b>${s[0]}</b><span data-raw dir="ltr">${esc(s[1])}</span></li>`).join(''):`<li class="none">${L('لا يوجد فرع بهذا الرمز أو الاسم','No branch with this code or name')}</li>`;l.hidden=false;q.setAttribute('aria-expanded','true');at=t&&hit.length?0:-1;mark()};
+  const take=s=>{ls.set('site',s?s[0]:'');shut();rest();done()};
+  q.onfocus=()=>{q.select();open('')};q.onclick=()=>{if(l.hidden)open('')};q.oninput=()=>open(q.value);
+  q.onkeydown=e=>{if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();if(l.hidden)open('');if(hit.length){at=(at+(e.key==='ArrowDown'?1:at<0?0:-1)+hit.length)%hit.length;mark()}}else if(e.key==='Enter'){e.preventDefault();if(!l.hidden&&hit[at])take(hit[at])}else if(e.key==='Escape'){shut();rest()}};
+  q.onblur=()=>{shut();rest()};l.onpointerdown=e=>{if(e.pointerType==='mouse')e.preventDefault()};l.onmousedown=e=>e.preventDefault();l.onclick=e=>{const o=e.target.closest('[data-i]');if(o){take(hit[o.dataset.i]);q.blur()}};x.onclick=()=>take(null)}
 const V={};
 V.search=()=>{
   const top=ALL.filter(r=>r.t>0&&!r.x.tester).sort((a,b)=>b.t-a.t);const seen=new Set(),pick=[];for(const r of top){if(seen.has(r.b))continue;seen.add(r.b);pick.push(r);if(pick.length>7)break}
-  $('#main').innerHTML=`<h1>ابحث عن المنتج، واعرف نقاطه وبديله الصحيح</h1><div class="search"><input id="q" type="search" autocomplete="off" aria-label="بحث" placeholder="الاسم أو الكود أو الباركود أو الاستخدام" value="${esc(Q)}"><button class="btn main" id="scanb">باركود</button></div><div class="chips" id="quick">${['صداع','حساسية','حموضة','سعال','واقي شمس','حب الشباب','تساقط الشعر','معجون أسنان'].map(x=>`<button>${x}</button>`).join('')}</div><div id="res" aria-live="polite"></div>`;
+  $('#main').innerHTML=`<h1>ابحث عن المنتج، واعرف نقاطه وبديله الصحيح</h1><div class="search"><input id="q" type="search" autocomplete="off" aria-label="بحث" placeholder="الاسم أو الكود أو الباركود أو الاستخدام" value="${esc(Q)}"><button class="btn main" id="scanb">باركود</button></div><div data-pick></div><div class="chips" id="quick">${['صداع','حساسية','حموضة','سعال','واقي شمس','حب الشباب','تساقط الشعر','معجون أسنان'].map(x=>`<button>${x}</button>`).join('')}</div><div id="res" aria-live="polite"></div>`;
   const q=$('#q'),run=()=>{Q=q.value;const l=search(Q);$('#res').innerHTML=!Q.trim()?`<h2>الأعلى نقاطاً في كل براند</h2>${listH(pick)}`:l.length?`<p class="mut">${l.length===60?'أول 60 نتيجة':l.length+' نتيجة'}</p>${listH(l)}`:`<div class="note">لا توجد نتيجة لـ «${esc(Q)}». جرّب كلمة أقصر، أو كود الصنف.</div>`};
-  let t;q.oninput=()=>{clearTimeout(t);t=setTimeout(run,140)};$('#quick').onclick=e=>{if(e.target.tagName==='BUTTON'){q.value=e.target.textContent;run()}};$('#scanb').onclick=openScan;run();
+  let t;q.oninput=()=>{clearTimeout(t);t=setTimeout(run,140)};$('#quick').onclick=e=>{if(e.target.tagName==='BUTTON'){q.value=e.target.textContent;run()}};$('#scanb').onclick=openScan;run();pickSite($('[data-pick]'),run);
 };
 V.top=()=>{
   const cats=[...new Set(ALL.filter(r=>r.t>0).map(r=>r.g))];let n=40;
@@ -114,12 +152,12 @@ V.top=()=>{
 V.branch=()=>{
   const i=site(),s=PACK.sites[i];
   if(!PACK.sites.length){$('#main').innerHTML=`<h1>${L('أهداف فرعك تظهر على جهازك فقط','Your branch targets appear on your device only')}</h1><div class="note"><p>${L('النسخة العامة لا تعرض أهداف الفروع ولا أسماء المديرين حفاظاً على الخصوصية. ارفع ملف الإكسل الشهري من قسم التحديث، وتظهر أهداف فرعك هنا على هذا الجهاز دون نشرها.','The public version hides branch targets and manager names for privacy. Load the monthly Excel file in Update and your branch targets appear here, on this device, without being published.')}</p><a class="btn main" href="#update">${L('رفع ملف الإكسل','Load the Excel file')}</a></div>`;return}
-  $('#main').innerHTML=`<h1>${s?esc(s[1]):'اختر فرعك'}</h1><label class="mut">الفرع<select id="st"><option value="">اختر الفرع</option>${PACK.sites.map(x=>`<option value="${x[0]}"${s===x?' selected':''}>${x[0]} — ${esc(x[1])}</option>`).join('')}</select></label>${!s?'<div class="note">بعد الاختيار تظهر أهداف Star List والمسابقات والبريميوم للفرع، ويُحفظ الاختيار على هذا الجهاز.</div>':`
-  <div class="split"><div><b>${s[3]?fmt(s[3]):'—'}</b><span>هدف Star List (ريال)</span></div><div><b>${s[4]?fmt(s[4]):'—'}</b><span>الحافز (ريال)</span></div><div><b>${esc(s[2])}</b><span>مدير المنطقة</span></div></div>
+  $('#main').innerHTML=`<h1>${s?esc(s[1]):'اختر فرعك'}</h1><div data-pick></div>${!s?'<div class="note">بعد الاختيار تظهر أهداف Star List والمسابقات والبريميوم للفرع، ويُحفظ الاختيار على هذا الجهاز.</div>':`
+  <div class="split"><div><b>${s[3]?fmt(s[3]):'—'}</b><span>هدف Star List (ريال)</span></div><div><b>${s[4]?fmt(s[4]):'—'}</b><span>الحافز (ريال)</span></div>${s[2]?`<div><b>${esc(s[2])}</b><span>مدير المنطقة</span></div>`:''}</div>
   <h2>أهداف المسابقات</h2><table class="nums"><thead><tr><th>المسابقة</th><th>الهدف</th><th>النسبة</th><th>تنتهي</th></tr></thead><tbody>${PACK.contest.filter(c=>c.v[i]).sort((a,b)=>b.v[i]-a.v[i]).map(c=>`<tr><td class="l">${esc(c.f)}</td><td>${fmt(c.v[i])} ${c.k==='q'?'قطعة':'ريال'}</td><td>${esc(pc(c.basic))} ← ${esc(pc(c.full))}</td><td>${esc(c.e)}</td></tr>`).join('')||'<tr><td colspan="4">لا توجد أهداف مسابقات لهذا الفرع.</td></tr>'}</tbody></table>
-  <h2>أهداف البريميوم</h2><table class="nums"><thead><tr><th>الصنف</th><th>الهدف</th></tr></thead><tbody>${PACK.prem.filter(p=>p[4][i]).sort((a,b)=>b[4][i]-a[4][i]).map(p=>`<tr><td class="l"><a href="#p-${esc(p[0])}" style="color:inherit">${esc(p[1])}</a></td><td>${fmt(p[4][i])} ${p[3]==='q'?'قطعة':'ريال'}</td></tr>`).join('')}</tbody></table>
+  <h2>أهداف البريميوم</h2><table class="nums"><thead><tr><th>الصنف</th><th>الهدف</th></tr></thead><tbody>${PACK.prem.filter(p=>p[4][i]).sort((a,b)=>b[4][i]-a[4][i]).map(p=>`<tr><td class="l">${p[0][0]==='@'?`${bn(p[1])} · ${L('كل أصناف البراند','all brand products')}`:`<a href="#p-${esc(p[0])}" style="color:inherit">${esc(p[1])}</a>`}</td><td>${fmt(p[4][i])} ${p[3]==='q'?'قطعة':'ريال'}</td></tr>`).join('')}</tbody></table>
   ${PACK.inner.tiers.length?`<h2>مسابقة Inner Beauty</h2><div class="split">${PACK.inner.tiers.map(t=>`<div><b>${esc(t[1])}</b><span>عند تحقيق ${fmt(t[0])}</span></div>`).join('')}</div>`:''}`}`;
-  $('#st').onchange=e=>{ls.set('site',e.target.value);V.branch()};
+  pickSite($('[data-pick]'),V.branch);
 };
 
 /* ---------- صفحة الصنف ---------- */
@@ -132,13 +170,13 @@ V.product=async c=>{
 function boostH(r,short){const t=BOOST.tips[r.x.type],e=LANG==='en'?1:0,tog=Engine.together(r,ALL).slice(0,short?2:6);if(!t&&!tog.length)return'';
   return`${short?`<p><b>لنتيجة أفضل وأسرع</b></p>`:''}${t?`<p>${esc(t[e])}</p>${t[2]?`<p class="mut">${L('المدة المتوقعة: ','Expected time: ')}${esc(t[2+e])}</p>`:''}`:''}${tog.length?`<ul class="list">${tog.map(x=>rowH(x.r,`<b>${esc(x.t)}</b>${BOOST.why[x.t]?' · '+esc(BOOST.why[x.t][e]):''}`)).join('')}</ul>`:''}`}
 function drawProduct(r,e,draft){
-  const u=useText(r),v=e||{},rej=v.rejected||{},i=Engine.ING[r.x.ing],k=contestOf(r.flag),s=site(),pr=PACK.prem.find(p=>p[0]===r.c),extra=r.t-r.basic;
+  const u=useText(r),v=e||{},rej=v.rejected||{},i=Engine.ING[r.x.ing],extra=r.t-r.basic;
   const alts=Engine.alternatives(r,ALL),good=alts.filter(a=>!rej[a.r.c]),bad=alts.filter(a=>rej[a.r.c]);const cls=Engine.sameClass(r,ALL)
   let only=ls.get('only',false),n=8;
   $('#main').innerHTML=`<a class="btn" href="#search">→ البحث</a>
   <div class="hero"><div><p>${esc(r.b)} · ${esc(cat(r.g))}</p><h1>${esc(r.n)}</h1><p>كود ${esc(r.c)}${r.gt?' · '+esc(r.gt):''}</p><a class="btn hi" target="_blank" rel="noopener" href="${esc(imgUrl(r))}">${IMG}صور المنتج</a></div><div class="big ${r.t?'':'z'}">${fmt(r.t)}<small>نقطة</small></div></div>
   ${r.st==='in'?`<div class="split"><div><b>${fmt(r.basic)}</b><span>النقاط الأساسية</span></div><div><b>${extra?'<bdi dir="ltr">+'+fmt(extra)+'</bdi>':'—'}</b><span>نقاط إضافية</span></div><div><b>${r.star?'نعم':'لا'}</b><span>Star List</span></div><div><b class="s">${r.flag?esc(r.flag):'—'}</b><span>المسابقة</span></div></div>`.replace(/<div><b class="s">—<\/b>.*?<\/div>/,''):`<div class="note w">${r.st==='out'?'<b>خرج من برنامج النقاط</b> حسب ورقة Item Out. اعرض أحد البدائل أدناه.':`<b>غير موجود في «${esc(PACK.label)}»</b>، لذلك لا تُحتسب له نقاط${r.old?`. النسخة القديمة كانت تعرض ${fmt(r.old)} نقطة، وهي غير مؤكدة`:''}.`}</div>`}
-  ${s>=0&&(k&&k.v[s]||pr&&pr[4][s])?`<div class="note"><b>هدف ${esc(PACK.sites[s][1])}:</b> ${k&&k.v[s]?`${esc(k.f)} — ${fmt(k.v[s])} ${k.k==='q'?'قطعة':'ريال'} حتى ${esc(k.e)}. `:''}${pr&&pr[4][s]?`بريميوم لهذا الصنف — ${fmt(pr[4][s])} ${pr[3]==='q'?'قطعة':'ريال'}.`:''}</div>`:''}
+  ${r.st==='in'?goalsH(r):''}
   <div class="acts"><button id="ai" hidden></button><a class="btn main" target="_blank" rel="noopener" href="${esc(PG.gptFor(r))}">تأكد عبر ChatGPT ↗</a><button class="btn" id="edit">تعديل يدوي</button></div><div id="aibox" aria-live="polite"></div>
   <h2>البدائل</h2>${i&&i.rx?'<p class="warn">دواء بوصفة: تبديل الاسم التجاري أو التركيز يكون وفق الوصفة وبموافقة الطبيب.</p>':''}${r.x.med&&!r.x.ing?'<div class="note w">المادة الفعالة غير مؤكدة لهذا الدواء، فلا أعرض بديلاً حتى لا يكون خاطئاً. استعمل «تأكد عبر ChatGPT».</div>':alts.length?`<label style="display:flex;gap:10px;align-items:center;min-height:44px"><input id="only" type="checkbox" style="width:22px;min-height:22px"${only?' checked':''}>الأصناف ذات النقاط فقط</label><div id="al"></div>`:`<div class="note">${r.x.generic?'نوع هذا المنتج عام في الملف، فلا يمكن تأكيد بديل له آلياً. استعمل «تأكد عبر ChatGPT».':'لا يوجد في الدليل صنف مطابق في الاستخدام.'}</div>`}
   ${bad.length?`<details><summary class="mut" style="padding:10px 0;cursor:pointer">بدائل استُبعدت بعد التدقيق (${bad.length})</summary><ul class="list">${bad.map(a=>rowH(a.r,`<span class="bad" data-raw>${esc(rej[a.r.c])}</span>`)).join('')}</ul></details>`:''}
@@ -148,6 +186,7 @@ function drawProduct(r,e,draft){
   <h2>التحذيرات</h2><p${v.warn?' data-raw':''}>${esc(v.warn||u.warn||'راجع النشرة الداخلية.')}</p>
   <p class="mut">${v.at?`راجعه ${v.how==='ai'?'الذكاء الاصطناعي واعتمده الفريق':'الفريق يدوياً'} في ${esc(String(v.at).slice(0,10))}.`:i&&!i.ai?'مبني على المادة الفعالة للصنف.':'نص عام لنوع المنتج، لم يُراجع لهذا الصنف تحديداً.'}</p>`;
   const dl=()=>{const l=good.filter(a=>!only||a.r.t>0);$('#al').innerHTML=l.length?`<ul class="list">${l.slice(0,n).map(a=>rowH(a.r,`<span class="b${a.band}"><b>${Engine.BAND[a.band]}</b></span> · ${esc(a.why)}${v.notes&&v.notes[a.r.c]?`<br><span data-raw>${esc(v.notes[a.r.c])}</span>`:''}`)).join('')}</ul>${l.length>n?'<div class="acts"><button class="btn" id="ma">عرض المزيد</button></div>':''}`:'<div class="note">لا يوجد بديل مطابق له نقاط حالياً. ألغِ الخيار أعلاه لعرض بقية البدائل.</div>';const m=$('#ma');if(m)m.onclick=()=>{n+=12;dl()}};
+  pickSite($('[data-pick]'),()=>{const y=scrollY;drawProduct(r,e);scrollTo(0,y)});
   if($('#al')){dl();$('#only').onchange=x=>{only=x.target.checked;ls.set('only',only);dl()}}
   $('#ai').onclick=()=>aiCheck(r,v,alts);$('#edit').onclick=()=>editForm(r,{...v,uses:v.uses||u.uses,usage:v.usage||u.usage,warn:v.warn||u.warn},'manual');
 }
@@ -259,7 +298,7 @@ const pub=async(p,code)=>{const r=await fetch('api/pack',{method:'POST',headers:
 (async()=>{try{
   const[a,t,g,p]=await Promise.all([getJSON('catalog.json'),getJSON('types.json'),getJSON('cats.json'),getJSON('pack.json')]);
   TYPES=new Map(t.map(x=>[x[0],x.slice(1)]));for(const k in BOOST.more)Engine.PAIR[k]=[...new Set([...BOOST.more[k],...(Engine.PAIR[k]||[])])];localize(document.body);BASE=a.map(r=>({c:r[0],n:r[1],b:r[2],g:g[r[3]],bt:r[4]<0?'':t[r[4]][0],gt:r[5]||'',old:r[6]||0}));SEED=p;FIX=ls.get('fix',{});
-  await build(self.claude?.use?p:ls.get('pack',p),true);const hot=self.claude?.hot;hot?.snapshot?.(()=>({q:Q,d:DRAFT&&$('#f1')?{...DRAFT,v:{...DRAFT.v,uses:$('#f1').value,usage:$('#f2').value,warn:$('#f3').value,boost:$('#f4').value}}:null}));
+  const own=ls.get('pack',null);await build(self.claude?.use||!own||own.at<p.at?p:own,true);const hot=self.claude?.hot;hot?.snapshot?.(()=>({q:Q,d:DRAFT&&$('#f1')?{...DRAFT,v:{...DRAFT.v,uses:$('#f1').value,usage:$('#f2').value,warn:$('#f3').value,boost:$('#f4').value}}:null}));
   const boot=d=>{Q=d?.q||Q;route();if(d?.d&&location.hash==='#p-'+d.d.c)setTimeout(()=>$('#aibox')&&editForm(BY.get(d.d.c),d.d.v,d.d.how),4500)};hot?.ready?hot.ready(boot):boot(null);connect();
 }catch(x){$('#main').innerHTML=`<div class="note w">تعذّر تحميل البيانات (${esc(x.message)}). تحقق من الإنترنت ثم أعد فتح الصفحة.</div>`}})();
 if(!self.claude){for(const[r,h]of[['manifest','manifest.webmanifest'],['apple-touch-icon','icon-192.png']]){const l=document.createElement('link');l.rel=r;l.href=h;document.head.append(l)}}
